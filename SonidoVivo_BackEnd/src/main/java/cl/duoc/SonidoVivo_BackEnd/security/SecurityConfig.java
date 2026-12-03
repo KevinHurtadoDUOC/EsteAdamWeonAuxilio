@@ -5,17 +5,24 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.web.cors.*;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -24,6 +31,7 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
@@ -33,7 +41,7 @@ public class SecurityConfig {
 
     @Bean
     public SecretKey jwtSecretKey(
-            @Value("${app.jwt.secret}") String secret) {
+            @Value("${app.jwt.secret:SonidoVivoClaveJWTSuperSeguraDesarrolloLocal2026ABCDEF123456}") String secret) {
 
         if (secret == null || secret.isBlank()) {
             throw new IllegalArgumentException(
@@ -41,8 +49,7 @@ public class SecurityConfig {
             );
         }
 
-        byte[] bytes =
-                secret.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
 
         if (bytes.length < 32) {
             throw new IllegalArgumentException(
@@ -50,53 +57,35 @@ public class SecurityConfig {
             );
         }
 
-        return new SecretKeySpec(
-                bytes,
-                "HmacSHA256"
-        );
+        return new SecretKeySpec(bytes, "HmacSHA256");
     }
 
     @Bean
     public JwtEncoder jwtEncoder(SecretKey key) {
-
-        return new NimbusJwtEncoder(
-                new ImmutableSecret<>(key)
-        );
+        return new NimbusJwtEncoder(new ImmutableSecret<>(key));
     }
 
     @Bean
     public JwtDecoder jwtDecoder(
             SecretKey key,
-            @Value("${app.jwt.issuer}") String issuer) {
+            @Value("${app.jwt.issuer:sonido-vivo}") String issuer) {
 
         NimbusJwtDecoder decoder = NimbusJwtDecoder
                 .withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(
-                JwtValidators.createDefaultWithIssuer(issuer)
-        );
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
         return decoder;
     }
 
     @Bean
-    public JwtAuthenticationConverter
-    jwtAuthenticationConverter() {
-
-        JwtGrantedAuthoritiesConverter roles =
-                new JwtGrantedAuthoritiesConverter();
-
+    public JwtAuthenticationConverter jwtAuthenticationConverter() {
+        JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
         roles.setAuthoritiesClaimName("rol");
-
         roles.setAuthorityPrefix("ROLE_");
 
-        JwtAuthenticationConverter converter =
-                new JwtAuthenticationConverter();
-
-        converter.setJwtGrantedAuthoritiesConverter(
-                roles
-        );
-
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(roles);
         return converter;
     }
 
@@ -108,22 +97,25 @@ public class SecurityConfig {
 
         http
                 .csrf(csrf -> csrf.disable())
-
-                .cors(cors -> {
-                })
-
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session ->
-                        session.sessionCreationPolicy(
-                                SessionCreationPolicy.STATELESS
-                        )
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
-
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         .requestMatchers(
                                 HttpMethod.POST,
+                                "/api/auth/register",
+                                "/api/auth/registro",
+                                "/api/auth/login",
+                                "/api/auth/iniciar-sesion",
+                                "/api/auth/refresh",
+                                "/api/auth/logout",
                                 "/api/v1/auth/register",
+                                "/api/v1/auth/registro",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/iniciar-sesion",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout"
                         ).permitAll()
@@ -137,111 +129,110 @@ public class SecurityConfig {
 
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/productos/**",
+                                "/api/categorias/**",
                                 "/api/v1/productos/**",
                                 "/api/v1/categorias/**"
                         ).permitAll()
 
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/v1/pedidos"
+                                "/api/pedidos",
+                                "/api/compras",
+                                "/api/v1/pedidos",
+                                "/api/v1/compras"
                         ).hasAnyRole("CLIENTE", "VENDEDOR")
 
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/v1/pedidos/mis-pedidos"
+                                "/api/pedidos/mis-pedidos",
+                                "/api/compras/mis-compras",
+                                "/api/v1/pedidos/mis-pedidos",
+                                "/api/v1/compras/mis-compras"
                         ).hasAnyRole("CLIENTE", "VENDEDOR")
 
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/v1/pedidos"
-                        ).hasRole("ADMINISTRADOR")
-
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMINISTRADOR")
-
-                        .requestMatchers(
-                                HttpMethod.PATCH,
-                                "/api/v1/pedidos/*/estado"
+                                "/api/pedidos",
+                                "/api/compras",
+                                "/api/v1/pedidos",
+                                "/api/v1/compras"
                         ).hasRole("ADMINISTRADOR")
 
                         .requestMatchers(
                                 HttpMethod.PATCH,
+                                "/api/pedidos/*/estado",
+                                "/api/compras/*/estado",
+                                "/api/v1/pedidos/*/estado",
+                                "/api/v1/compras/*/estado"
+                        ).hasRole("ADMINISTRADOR")
+
+                        .requestMatchers(
+                                "/api/admin/**",
+                                "/api/v1/admin/**",
+                                "/api/usuarios/**",
+                                "/api/v1/usuarios/**",
+                                "/api/reportes/**",
+                                "/api/v1/reportes/**"
+                        ).hasRole("ADMINISTRADOR")
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/productos/*/stock",
                                 "/api/v1/productos/*/stock"
-                        ).hasRole("VENDEDOR")
+                        ).hasAnyRole("VENDEDOR", "ADMINISTRADOR")F
 
                         .requestMatchers(
                                 HttpMethod.POST,
+                                "/api/productos/**",
+                                "/api/categorias/**",
                                 "/api/v1/productos/**",
                                 "/api/v1/categorias/**"
                         ).hasRole("ADMINISTRADOR")
 
                         .requestMatchers(
                                 HttpMethod.PUT,
+                                "/api/productos/**",
+                                "/api/categorias/**",
                                 "/api/v1/productos/**",
                                 "/api/v1/categorias/**"
                         ).hasRole("ADMINISTRADOR")
 
                         .requestMatchers(
                                 HttpMethod.DELETE,
+                                "/api/productos/**",
+                                "/api/categorias/**",
                                 "/api/v1/productos/**",
                                 "/api/v1/categorias/**"
                         ).hasRole("ADMINISTRADOR")
 
                         .anyRequest().authenticated()
                 )
-
                 .oauth2ResourceServer(oauth ->
-                        oauth.jwt(jwt ->
-                                jwt.jwtAuthenticationConverter(
-                                        converter
-                                )
-                        )
+                        oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
                 );
 
         return http.build();
     }
 
     @Bean
-    public CorsConfigurationSource
-    corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOriginPatterns(List.of(
+                "http://localhost:[*]",
+                "http://127.0.0.1:[*]"
+        ));
+        config.setAllowedMethods(List.of(
+                "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
+        ));
+        config.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"
+        ));
+        config.setAllowCredentials(true);
+        config.setMaxAge(3600L);
 
-        CorsConfiguration config =
-                new CorsConfiguration();
-
-        config.setAllowedOrigins(
-                List.of(
-                        "http://localhost:5173",
-                        "http://127.0.0.1:5173",
-                        "http://localhost:8081",
-                        "http://127.0.0.1:8081"
-                )
-        );
-
-        config.setAllowedMethods(
-                List.of(
-                        "GET",
-                        "POST",
-                        "PUT",
-                        "PATCH",
-                        "DELETE",
-                        "OPTIONS"
-                )
-        );
-
-        config.setAllowedHeaders(
-                List.of(
-                        "Authorization",
-                        "Content-Type"
-                )
-        );
-
-        UrlBasedCorsConfigurationSource source =
-                new UrlBasedCorsConfigurationSource();
-
-        source.registerCorsConfiguration(
-                "/**",
-                config
-        );
-
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
         return source;
     }
 }

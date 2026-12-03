@@ -1,11 +1,10 @@
 package cl.duoc.SonidoVivo_BackEnd.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Size;
-import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -17,37 +16,32 @@ import java.time.LocalDate;
 @NoArgsConstructor
 public class RegisterRequest {
 
-    @NotBlank
+    @NotBlank(message = "El nombre es obligatorio.")
     @Size(max = 100)
     private String nombre;
 
-    @NotBlank
     @Size(max = 100)
     private String apellido;
 
-    @NotBlank
-    @Email
+    @NotBlank(message = "El correo electrónico es obligatorio.")
+    @Email(message = "El formato del correo electrónico no es válido.")
     @Size(max = 150)
     @JsonAlias("correo")
     private String email;
 
-    @NotBlank
-    @Size(min = 8, max = 72)
+    @NotBlank(message = "La contraseña es obligatoria.")
+    @Size(min = 8, max = 72, message = "La contraseña debe tener entre 8 y 72 caracteres.")
     private String password;
 
-    @NotNull
-    @Past
+    @Past(message = "La fecha de nacimiento debe estar en el pasado.")
     private LocalDate fechaNacimiento;
 
-    @NotBlank
     @Size(max = 200)
     private String direccion;
 
-    @NotBlank
     @Size(max = 100)
     private String region;
 
-    @NotBlank
     @Size(max = 50)
     private String genero;
 }
